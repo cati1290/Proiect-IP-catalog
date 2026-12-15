@@ -15,6 +15,7 @@ from statistici.statistici import (
     arata_evolutie_elev,
 )
 from export.export import arata_fereastra_export, salveaza_cu_dialog
+from diplome import cere_elev_si_genereaza
 
 FISIER_DATE = "catalog_date.json"
 catalog = {}
@@ -354,6 +355,12 @@ tk.Button(
     bara_jos, text="Export catalog (CSV / Excel / PDF)", width=28,
     command=lambda: arata_fereastra_export(catalog)
 ).pack(side="right", padx=(8, 20))
+
+tk.Button(
+    root,
+    text="Generare diploma de absolvire",
+    command=lambda: cere_elev_si_genereaza(catalog)
+).pack(pady=10)
 
 if len(catalog) > 0:
     primul_id = next(iter(catalog))
