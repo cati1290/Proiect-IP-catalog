@@ -1,0 +1,238 @@
+import csv
+import os
+import tkinter as tk
+from tkinter import filedialog, messagebox
+from statistici.statistici import calculeaza_medie_elev
+
+
+def formateaza_note(lista_note):
+    if len(lista_note) == 0:
+        return "-"
+    rezultat = ""
+    for i in range(len(lista_note)):
+        if i > 0:
+            rezultat = rezultat + ", "
+        rezultat = rezultat + str(lista_note[i])
+    return rezultat
+
+
+def formateaza_observatii(lista_observatii, separator=" | "):
+    if len(lista_observatii) == 0:
+        return "-"
+    rezultat = ""
+    for i in range(len(lista_observatii)):
+        if i > 0:
+            rezultat = rezultat + separator
+        rezultat = rezultat + lista_observatii[i]
+    return rezultat
+
+
+def export_csv(catalog, cale_fisier="catalog.csv"):
+    with open(cale_fisier, mode="w", newline="", encoding="utf-8-sig") as fisier:
+        writer = csv.writer(fisier)
+        writer.writerow(["ID Elev", "Nume", "Clasa", "Note", "Medie", "Observatii"])
+
+        for id_elev in catalog:
+            elev = catalog[id_elev]
+            note_text = formateaza_note(elev["note"])
+            medie = calculeaza_medie_elev(elev)
+            obs_text = formateaza_observatii(elev["observatii"], " | ")
+
+            writer.writerow([
+                id_elev,
+                elev["nume"],
+                elev["clasa"],
+                note_text,
+                medie,
+                obs_text
+            ])
+
+    return cale_fisier
+
+
+def export_excel(catalog, cale_fisier="catalog.xlsx"):
+    try:
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment
+    except ImportError:
+        raise ImportError("Biblioteca 'openpyxl' nu este instalata. Ruleaza: pip install openpyxl")
+
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Catalog"
+
+    antet = ["ID Elev", "Nume", "Clasa", "Note", "Medie", "Observatii"]
+    ws.append(antet)
+
+    fundal_antet = PatternFill(start_color="1E293B", end_color="1E293B", fill_type="solid")
+    font_antet = Font(bold=True, color="FFFFFF")
+
+    for col in range(1, len(antet) + 1):
+        celula = ws.cell(row=1, column=col)
+        celula.fill = fundal_antet
+        celula.font = font_antet
+        celula.alignment = Alignment(horizontal="center", vertical="center")
+
+    for id_elev in catalog:
+        elev = catalog[id_elev]
+        note_text = formateaza_note(elev["note"])
+        medie = calculeaza_medie_elev(elev)
+        obs_text = formateaza_observatii(elev["observatii"], " | ")
+
+        ws.append([
+            id_elev,
+            elev["nume"],
+            elev["clasa"],
+            note_text,
+            medie,
+            obs_text
+        ])
+
+    coloane = ["A", "B", "C", "D", "E", "F"]
+    latimi = [18, 22, 10, 22, 10, 42]
+    for i in range(len(coloane)):
+        ws.column_dimensions[coloane[i]].width = latimi[i]
+
+    wb.save(cale_fisier)
+    return cale_fisier
+
+
+def export_pdf(catalog, cale_fisier="catalog.pdf"):
+    try:
+        from reportlab.lib.pagesizes import A4
+        from reportlab.pdfgen import canvas
+    except ImportError:
+        raise ImportError("Biblioteca 'reportlab' nu este instalata. Ruleaza: pip install reportlab")
+
+    c = canvas.Canvas(cale_fisier, pagesize=A4)
+    latime, inaltime = A4
+
+    c.setFillColorRGB(0.118, 0.161, 0.231)
+    c.rect(0, inaltime - 75, latime, 75, fill=1, stroke=0)
+
+    c.setFillColorRGB(1, 1, 1)
+    c.setFont("Helvetica-Bold", 16)
+    c.drawString(40, inaltime - 35, "Catalog Studenti / Elevi")
+
+    c.setFillColorRGB(0.58, 0.639, 0.722)
+    c.setFont("Helvetica", 10)
+    c.drawString(40, inaltime - 55, "Total elevi inregistrati: " + str(len(catalog)))
+
+    c.setFillColorRGB(0.059, 0.09, 0.165)
+    y = inaltime - 105
+    c.setFont("Helvetica-Bold", 10)
+    c.drawString(40, y, "Nume")
+    c.drawString(170, y, "Clasa")
+    c.drawString(225, y, "Note")
+    c.drawString(330, y, "Medie")
+    c.drawString(385, y, "Observatii")
+    c.line(40, y - 6, latime - 40, y - 6)
+
+    y = y - 24
+    c.setFont("Helvetica", 10)
+
+    for id_elev in catalog:
+        if y < 60:
+            c.showPage()
+            y = inaltime - 50
+            c.setFont("Helvetica", 10)
+
+        elev = catalog[id_elev]
+        note_text = formateaza_note(elev["note"])
+        medie_text = str(calculeaza_medie_elev(elev))
+        obs_text = formateaza_observatii(elev["observatii"], "; ")
+
+        if len(obs_text) > 32:
+            obs_text = obs_text[:29] + "..."
+
+        c.drawString(40, y, elev["nume"])
+        c.drawString(170, y, elev["clasa"])
+        c.drawString(225, y, note_text)
+        c.drawString(330, y, medie_text)
+        c.drawString(385, y, obs_text)
+
+        y = y - 20
+
+    c.save()
+    return cale_fisier
+
+
+def salveaza_cu_dialog(catalog, tip_format):
+    config = {
+        "csv": (".csv", "catalog.csv", [("Fisiere CSV", "*.csv")], export_csv),
+        "excel": (".xlsx", "catalog.xlsx", [("Fisiere Excel", "*.xlsx")], export_excel),
+        "pdf": (".pdf", "catalog.pdf", [("Fisiere PDF", "*.pdf")], export_pdf),
+    }
+
+    extensie, nume_implicit, tipuri, functie_export = config[tip_format]
+
+    cale_aleasa = filedialog.asksaveasfilename(
+        title="Salveaza catalogul",
+        defaultextension=extensie,
+        initialfile=nume_implicit,
+        filetypes=tipuri
+    )
+
+    if cale_aleasa == "" or cale_aleasa is None:
+        return
+
+    try:
+        cale_salvata = functie_export(catalog, cale_aleasa)
+        nume_scurt = os.path.basename(cale_salvata)
+        messagebox.showinfo("Export reusit", "Catalogul a fost salvat in fisierul:\n" + nume_scurt)
+    except Exception as eroare:
+        messagebox.showerror("Eroare la export", str(eroare))
+
+
+def arata_fereastra_export(catalog):
+    fereastra = tk.Toplevel()
+    fereastra.title("Export Catalog")
+    fereastra.configure(bg="#F8FAFC")
+    fereastra.geometry("380x260")
+
+    header = tk.Frame(fereastra, bg="#1E293B", height=60)
+    header.pack(fill="x")
+    header.pack_propagate(False)
+
+    tk.Label(
+        header,
+        text="Export Catalog",
+        bg="#1E293B",
+        fg="white",
+        font=("Helvetica", 14, "bold")
+    ).pack(anchor="w", padx=20, pady=(10, 0))
+
+    tk.Label(
+        header,
+        text="Alege formatul dorit pentru salvare",
+        bg="#1E293B",
+        fg="#94A3B8",
+        font=("Helvetica", 9)
+    ).pack(anchor="w", padx=20)
+
+    corp = tk.Frame(fereastra, bg="#F8FAFC")
+    corp.pack(expand=True, pady=15)
+
+    tk.Button(
+        corp,
+        text="Export in format CSV (.csv)",
+        width=28,
+        font=("Helvetica", 10),
+        command=lambda: salveaza_cu_dialog(catalog, "csv")
+    ).pack(pady=6)
+
+    tk.Button(
+        corp,
+        text="Export in format Excel (.xlsx)",
+        width=28,
+        font=("Helvetica", 10),
+        command=lambda: salveaza_cu_dialog(catalog, "excel")
+    ).pack(pady=6)
+
+    tk.Button(
+        corp,
+        text="Export in format PDF (.pdf)",
+        width=28,
+        font=("Helvetica", 10),
+        command=lambda: salveaza_cu_dialog(catalog, "pdf")
+    ).pack(pady=6)
